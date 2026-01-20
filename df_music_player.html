@@ -1,0 +1,848 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Relax Dont Do It - Audio Reactive</title>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/animejs/3.2.1/anime.min.js"></script>
+    <style>
+        :root {
+            --sidebar-width: 320px;
+            --bg-color: #050510;
+            --sidebar-bg: #10101a;
+            --text-color: #a0a0b0;
+            --highlight: #e4e4e4;
+            --accent: #ff4081; /* Pink accent */
+            --success: #00e676; /* Green for toggles */
+            --playing: #00e5ff; /* Cyan for playing track */
+        }
+
+        body {
+            margin: 0;
+            padding: 0;
+            width: 100vw;
+            height: 100vh;
+            display: flex;
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background-color: var(--bg-color);
+            color: var(--text-color);
+            overflow: hidden;
+            user-select: none;
+        }
+
+        /* --- Sidebar Styling --- */
+        #sidebar {
+            width: var(--sidebar-width);
+            height: 100%;
+            background-color: var(--sidebar-bg);
+            border-right: 1px solid #2a2a40;
+            display: flex;
+            flex-direction: column;
+            padding: 20px;
+            box-sizing: border-box;
+            z-index: 10;
+            box-shadow: 2px 0 15px rgba(0,0,0,0.5);
+            transition: transform 0.3s ease;
+        }
+
+        /* Playlist Specific Styles */
+        #playlist-section {
+            display: flex;
+            flex-direction: column;
+            flex-grow: 1;
+            overflow: hidden;
+            margin-bottom: 20px;
+            border: 2px dashed #2a2a40;
+            border-radius: 8px;
+            background: rgba(0,0,0,0.2);
+            position: relative;
+        }
+
+        #playlist-section.drag-active {
+            border-color: var(--success);
+            background: rgba(0, 230, 118, 0.1);
+        }
+
+        #playlist-section::after {
+            content: 'Drag & Drop Audio Files Here';
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            color: #3a3a50;
+            font-size: 14px;
+            pointer-events: none;
+            text-align: center;
+        }
+
+        #playlist-section.has-items::after {
+            display: none;
+        }
+
+        #search-input {
+            background: #202030;
+            border: 1px solid #2a2a40;
+            color: var(--highlight);
+            padding: 8px;
+            margin: 10px;
+            border-radius: 4px;
+            font-size: 12px;
+            outline: none;
+        }
+
+        #playlist {
+            list-style: none;
+            padding: 0;
+            margin: 0;
+            overflow-y: auto;
+            flex-grow: 1;
+        }
+
+        .track-item {
+            padding: 10px;
+            border-bottom: 1px solid #2a2a40;
+            cursor: pointer;
+            font-size: 12px;
+            transition: background 0.2s;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+        }
+
+        .track-item:hover { background: #2a2a40; }
+        
+        .track-item.active {
+            color: var(--playing);
+            border-left: 3px solid var(--playing);
+            background: rgba(0, 229, 255, 0.1);
+        }
+
+        .track-name {
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            max-width: 220px;
+        }
+
+        /* Geometry Controls Container (Scrollable part) */
+        #controls-section {
+            max-height: 40%;
+            overflow-y: auto;
+            padding-top: 10px;
+            border-top: 1px solid #2a2a40;
+        }
+
+        h1 {
+            color: var(--highlight);
+            font-size: 20px;
+            margin-bottom: 15px;
+            text-transform: uppercase;
+            letter-spacing: 2px;
+            font-weight: 300;
+        }
+
+        .control-group { margin-bottom: 15px; }
+
+        label {
+            display: block;
+            font-size: 10px;
+            margin-bottom: 5px;
+            color: #6c6c80;
+            text-transform: uppercase;
+            letter-spacing: 1px;
+            font-weight: 600;
+        }
+
+        .value-display { float: right; color: var(--highlight); font-size: 10px; }
+
+        input[type="range"] {
+            width: 100%;
+            -webkit-appearance: none;
+            background: #2a2a40;
+            height: 4px;
+            border-radius: 2px;
+            outline: none;
+        }
+
+        input[type="range"]::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            width: 14px;
+            height: 14px;
+            background: #5c5c8a;
+            border-radius: 50%;
+            cursor: pointer;
+            transition: transform 0.2s;
+        }
+        
+        input[type="range"]::-webkit-slider-thumb:hover { transform: scale(1.2); }
+
+        select {
+            width: 100%;
+            padding: 8px;
+            background-color: #2a2a40;
+            color: var(--highlight);
+            border: 1px solid #3a3a50;
+            border-radius: 4px;
+            font-size: 12px;
+        }
+
+        /* Audio Player Styling */
+        #audio-player-container {
+            margin-bottom: 15px;
+        }
+        
+        audio {
+            width: 100%;
+            height: 30px;
+            border-radius: 4px;
+            margin-top: 5px;
+        }
+        audio::-webkit-media-controls-panel { background-color: #e4e4e4; }
+
+        /* --- Main Stage Styling --- */
+        #stage {
+            flex-grow: 1;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            perspective: 1500px;
+            position: relative;
+            background: radial-gradient(circle at center, #1b1b29 0%, #050510 80%);
+            cursor: grab;
+            overflow: hidden;
+        }
+
+        #stage:active { cursor: grabbing; }
+
+        #container {
+            width: 0;
+            height: 0;
+            position: relative;
+            transform-style: preserve-3d;
+            z-index: 5;
+        }
+
+        /* Equalizer Canvas */
+        #eq-canvas {
+            position: absolute;
+            bottom: 0;
+            left: 0;
+            width: 100%;
+            height: 25%;
+            pointer-events: none;
+            z-index: 1; /* Behind container but visible */
+            opacity: 0.8;
+        }
+
+        .point {
+            width: var(--point-size, 3px);
+            height: var(--point-size, 3px);
+            background-color: #fff; 
+            border-radius: 50%;
+            position: absolute;
+            top: 0;
+            left: 0;
+            transform-style: preserve-3d;
+            will-change: transform, background-color;
+            box-shadow: 0 0 4px rgba(255,255,255,0.4);
+        }
+
+        #visualizer-status {
+            position: absolute;
+            bottom: 20px;
+            right: 20px;
+            font-size: 10px;
+            color: var(--text-color);
+            opacity: 0.5;
+            z-index: 10;
+        }
+    </style>
+</head>
+<body>
+
+    <aside id="sidebar">
+        <h1>Morphing Audio</h1>
+
+        <!-- Audio Player & Playlist -->
+        <div id="audio-player-container">
+            <label style="color:var(--playing);">Now Playing</label>
+            <div id="current-track-name" style="font-size:11px; color:#fff; margin-bottom:5px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">No track selected</div>
+            <audio id="main-audio" controls crossorigin="anonymous"></audio>
+        </div>
+
+        <div id="playlist-section">
+            <input type="text" id="search-input" placeholder="Search playlist...">
+            <ul id="playlist">
+                <!-- Tracks go here -->
+            </ul>
+        </div>
+
+        <!-- Geometry Controls -->
+        <div id="controls-section">
+            <div class="control-group">
+                <label for="mode-select">Geometry Mode</label>
+                <select id="mode-select"></select>
+            </div>
+
+            <div class="control-group">
+                <label>Morph Speed <span id="speed-value" class="value-display">3000ms</span></label>
+                <input type="range" id="speed-slider" min="500" max="8000" step="100" value="3000">
+            </div>
+
+            <div class="control-group">
+                <label style="color:var(--accent);">Beat Reactivity <span id="react-value" class="value-display">50%</span></label>
+                <input type="range" id="react-slider" min="0" max="100" step="1" value="50">
+            </div>
+
+            <div class="control-group">
+                <label>Point Size <span id="size-value" class="value-display">3px</span></label>
+                <input type="range" id="size-slider" min="0.5" max="10" step="0.1" value="3">
+            </div>
+            
+            <div class="control-group">
+                <label>Particle Count</label>
+                <input type="range" id="points-slider" min="100" max="2000" step="100" value="500">
+            </div>
+        </div>
+    </aside>
+
+    <main id="stage">
+        <canvas id="eq-canvas"></canvas>
+        <div id="container"></div>
+        <div id="visualizer-status">Drag & Drop Music • Visuals React to Audio</div>
+    </main>
+
+<script>
+    // --- Elements ---
+    const stage = document.getElementById('stage');
+    const container = document.getElementById('container');
+    const eqCanvas = document.getElementById('eq-canvas');
+    const modeSelect = document.getElementById('mode-select');
+    const speedSlider = document.getElementById('speed-slider');
+    const pointsSlider = document.getElementById('points-slider');
+    const sizeSlider = document.getElementById('size-slider');
+    const reactSlider = document.getElementById('react-slider'); // Reactivity slider
+    const mainAudio = document.getElementById('main-audio');
+    const playlistSection = document.getElementById('playlist-section');
+    const playlistEl = document.getElementById('playlist');
+    const searchInput = document.getElementById('search-input');
+    const currentTrackName = document.getElementById('current-track-name');
+
+    // Value Displays
+    const speedVal = document.getElementById('speed-value');
+    const sizeVal = document.getElementById('size-value');
+    const reactVal = document.getElementById('react-value');
+
+    // Canvas Context
+    const ctx = eqCanvas.getContext('2d');
+
+    const SHAPE_RADIUS = 300; 
+    let pointCount = parseInt(pointsSlider.value);
+    let pointsElements = [];
+    let currentMode = 'fibonacci';
+    let currentAnimation;
+    let noiseVectors = [];
+
+    // --- Audio Logic ---
+    let audioContext;
+    let analyser;
+    // Initialize dataArray with a default size so we can draw idle state safely
+    let dataArray = new Uint8Array(1024); 
+    let source;
+    let isAudioSetup = false;
+    let playlistData = []; // Array of { name, url }
+
+    // Init Audio Context (requires interaction)
+    function setupAudioContext() {
+        if (isAudioSetup) return;
+        
+        try {
+            audioContext = new (window.AudioContext || window.webkitAudioContext)();
+            analyser = audioContext.createAnalyser();
+            // Increased FFT size for better resolution on the equalizer (2048 = 1024 bins)
+            analyser.fftSize = 2048; 
+            const bufferLength = analyser.frequencyBinCount;
+            // Re-initialize with correct size
+            dataArray = new Uint8Array(bufferLength);
+            
+            source = audioContext.createMediaElementSource(mainAudio);
+            source.connect(analyser);
+            analyser.connect(audioContext.destination);
+            
+            isAudioSetup = true;
+        } catch (e) {
+            console.log("Audio Context waiting for user interaction");
+        }
+    }
+
+    // Playlist Logic
+    function addToPlaylist(file) {
+        const url = URL.createObjectURL(file);
+        playlistData.push({
+            name: file.name.replace(/\.[^/.]+$/, ""), // remove extension
+            url: url,
+            fileObj: file
+        });
+        renderPlaylist();
+        playlistSection.classList.add('has-items');
+    }
+
+    function renderPlaylist(filter = "") {
+        playlistEl.innerHTML = '';
+        playlistData.forEach((track, index) => {
+            if (track.name.toLowerCase().includes(filter.toLowerCase())) {
+                const li = document.createElement('li');
+                li.className = 'track-item';
+                if (mainAudio.src === track.url) li.classList.add('active');
+                
+                li.innerHTML = `<span class="track-name">${track.name}</span>`;
+                
+                li.onclick = () => playTrack(index);
+                playlistEl.appendChild(li);
+            }
+        });
+    }
+
+    function playTrack(index) {
+        setupAudioContext();
+        if (audioContext && audioContext.state === 'suspended') {
+            audioContext.resume();
+        }
+
+        const track = playlistData[index];
+        mainAudio.src = track.url;
+        currentTrackName.innerText = track.name;
+        mainAudio.play();
+        renderPlaylist(searchInput.value);
+    }
+
+    // Auto-advance to next track
+    mainAudio.onended = () => {
+        const currentUrl = mainAudio.src;
+        // Find current index manually since blob URLs are exact
+        let idx = -1;
+        // Depending on browser, src might be full absolute path or blob:
+        for(let i=0; i<playlistData.length; i++) {
+            if(mainAudio.src.includes(playlistData[i].url)) { idx = i; break; }
+        }
+
+        if (idx !== -1 && idx < playlistData.length - 1) {
+            playTrack(idx + 1);
+        }
+    };
+
+    // Drag and Drop
+    ['dragenter', 'dragover', 'dragleave', 'drop'].forEach(eventName => {
+        playlistSection.addEventListener(eventName, preventDefaults, false);
+        document.body.addEventListener(eventName, preventDefaults, false);
+    });
+
+    function preventDefaults(e) {
+        e.preventDefault();
+        e.stopPropagation();
+    }
+
+    playlistSection.addEventListener('dragenter', () => playlistSection.classList.add('drag-active'));
+    playlistSection.addEventListener('dragleave', () => playlistSection.classList.remove('drag-active'));
+    
+    playlistSection.addEventListener('drop', (e) => {
+        playlistSection.classList.remove('drag-active');
+        const dt = e.dataTransfer;
+        const files = dt.files;
+
+        // Process files
+        for (let i = 0; i < files.length; i++) {
+            if (files[i].type.startsWith('audio/')) {
+                addToPlaylist(files[i]);
+            }
+        }
+        
+        // Auto play first track if player is empty
+        if (mainAudio.src === "" && playlistData.length > 0) {
+            playTrack(0);
+        }
+    });
+
+    searchInput.addEventListener('input', (e) => {
+        renderPlaylist(e.target.value);
+    });
+
+    // --- 3D Geometry Config ---
+    const shapeConfig = {
+        fibonacci:      { color: '#00e5ff' },
+        superellipsoid: { color: '#ffea00' },
+        lorenz:         { color: '#ff3d00' },
+        mobius:         { color: '#76ff03' },
+        klein:          { color: '#d500f9' },
+        rose3d:         { color: '#f50057' },
+        torus:          { color: '#ff4081' }, 
+        mesh:           { color: '#651fff' }, 
+        dualHelix:      { color: '#00e676' }, 
+        cube:           { color: '#ff9100' }, 
+        cylinder:       { color: '#2979ff' }, 
+        cone:           { color: '#ff6e40' }, 
+        spiral:         { color: '#aa00ff' }, 
+        octahedron:     { color: '#eceff1' }, 
+        scatter:        { color: '#607d8b' }, 
+        wave:           { color: '#18ffff' }
+    };
+
+    function signedPow(x, n) { return Math.sign(x) * Math.pow(Math.abs(x), n); }
+
+    const shapes = {
+        fibonacci(n) {
+            const points = [];
+            const phi = Math.PI * (3 - Math.sqrt(5));
+            for (let i = 0; i < n; i++) {
+                const y = 1 - (i / (n - 1)) * 2;
+                const r = Math.sqrt(1 - y * y);
+                const theta = i * phi;
+                points.push({ x: Math.cos(theta)*r*SHAPE_RADIUS, y: y*SHAPE_RADIUS, z: Math.sin(theta)*r*SHAPE_RADIUS });
+            }
+            return points;
+        },
+        superellipsoid(n) {
+            const points = [];
+            const n1 = 0.5, n2 = 0.5;
+            for (let i = 0; i < n; i++) {
+                const u = -Math.PI/2 + (i/n) * Math.PI;
+                const v = -Math.PI + (i/n) * 50;
+                const cu = Math.cos(u), su = Math.sin(u), cv = Math.cos(v), sv = Math.sin(v);
+                points.push({ x: SHAPE_RADIUS * signedPow(cu, n1) * signedPow(cv, n2), y: SHAPE_RADIUS * signedPow(cu, n1) * signedPow(sv, n2), z: SHAPE_RADIUS * signedPow(su, n1) });
+            }
+            return points;
+        },
+        lorenz(n) {
+            const points = [];
+            let x = 0.1, y = 0, z = 0;
+            const dt = 0.008, sigma = 10, rho = 28, beta = 8/3, scale = SHAPE_RADIUS / 25;
+            for(let i=0; i<100; i++) { let dx = sigma*(y-x)*dt, dy = (x*(rho-z)-y)*dt, dz = (x*y-beta*z)*dt; x+=dx; y+=dy; z+=dz; }
+            for (let i = 0; i < n; i++) {
+                let dx = sigma*(y-x)*dt, dy = (x*(rho-z)-y)*dt, dz = (x*y-beta*z)*dt;
+                x+=dx; y+=dy; z+=dz;
+                points.push({ x: x * scale, y: y * scale, z: (z - 25) * scale });
+            }
+            return points;
+        },
+        mobius(n) {
+            const points = [];
+            for (let i = 0; i < n; i++) {
+                const u = i * 0.1;
+                const v = (Math.random() * 2 - 1) * 0.3;
+                const r = SHAPE_RADIUS * 0.8;
+                points.push({ x: r*(1+v/2*Math.cos(u/2))*Math.cos(u), y: r*(1+v/2*Math.cos(u/2))*Math.sin(u), z: r*v/2*Math.sin(u/2)*2 });
+            }
+            return points;
+        },
+        klein(n) {
+            const points = [];
+            for(let i=0; i<n; i++) {
+                const u = (i/n)*Math.PI*2, v = (i/n)*Math.PI*40, a = SHAPE_RADIUS * 0.8;
+                points.push({ x: (a+Math.cos(u/2)*Math.sin(v)-Math.sin(u/2)*Math.sin(2*v))*Math.cos(u), y: (a+Math.cos(u/2)*Math.sin(v)-Math.sin(u/2)*Math.sin(2*v))*Math.sin(u), z: (Math.sin(u/2)*Math.sin(v)+Math.cos(u/2)*Math.sin(2*v))*SHAPE_RADIUS });
+            }
+            return points;
+        },
+        rose3d(n) {
+            const points = [];
+            const k = 3;
+            for(let i=0; i<n; i++) {
+                const theta = (i/n)*Math.PI*20, r = Math.cos(k*theta)*SHAPE_RADIUS;
+                points.push({x: r*Math.cos(theta), y: r*Math.sin(theta), z: Math.sin(theta*5)*SHAPE_RADIUS*0.5});
+            }
+            return points;
+        },
+        torus(n) {
+            const R = SHAPE_RADIUS * 0.7, r = SHAPE_RADIUS * 0.3; 
+            const points = [];
+            for (let i = 0; i < n; i++) {
+                const u = i * (Math.PI * 2) * (n / (n * 10)), v = i * (Math.PI * 2) * (10 / n);     
+                points.push({ x: (R + r * Math.cos(v)) * Math.cos(u), y: (R + r * Math.cos(v)) * Math.sin(u), z: r * Math.sin(v) });
+            }
+            return points;
+        },
+        mesh(n) {
+            const side = Math.floor(Math.sqrt(n));
+            const points = [];
+            for (let i = 0; i < side; i++) for (let j = 0; j < side; j++) points.push({ x: (i - side / 2) * (SHAPE_RADIUS * 2 / side), y: (j - side / 2) * (SHAPE_RADIUS * 2 / side), z: 0 });
+            return points;
+        },
+        dualHelix(n) {
+            const points = [];
+            const segments = n / 2, r = SHAPE_RADIUS * 0.5;
+            for (let i = 0; i < segments; i++) {
+                const angle = i * 0.2, y = (i - segments / 2) * (SHAPE_RADIUS * 3 / segments);
+                points.push({ x: r * Math.cos(angle), y, z: r * Math.sin(angle) });
+                points.push({ x: r * Math.cos(angle + Math.PI), y, z: r * Math.sin(angle + Math.PI) });
+            }
+            return points;
+        },
+        cube(n) {
+            const points = [], r = SHAPE_RADIUS * 0.7;
+            for (let i = 0; i < n; i++) points.push({ x: (Math.random()-0.5)*2*r, y: (Math.random()-0.5)*2*r, z: (Math.random()-0.5)*2*r });
+            return points;
+        },
+        cylinder(n) {
+            const points = [], r = SHAPE_RADIUS * 0.6;
+            for (let i = 0; i < n; i++) {
+                const angle = Math.random() * Math.PI * 2;
+                points.push({ x: r * Math.cos(angle), y: (Math.random() - 0.5) * SHAPE_RADIUS * 2, z: r * Math.sin(angle) });
+            }
+            return points;
+        },
+        cone(n) {
+            const points = [];
+            for (let i = 0; i < n; i++) {
+                const h = Math.random(), r = (1 - h) * SHAPE_RADIUS, angle = Math.random() * Math.PI * 2;
+                points.push({ x: r * Math.cos(angle), y: (h - 0.5) * SHAPE_RADIUS * 2, z: r * Math.sin(angle) });
+            }
+            return points;
+        },
+        spiral(n) {
+            const points = [];
+            for (let i = 0; i < n; i++) {
+                const angle = i * 0.15, r = (i/n) * SHAPE_RADIUS;
+                points.push({ x: r * Math.cos(angle), y: (i/n - 0.5) * SHAPE_RADIUS * 2, z: r * Math.sin(angle) });
+            }
+            return points;
+        },
+        octahedron(n) {
+            const points = [], s = SHAPE_RADIUS * 1.5;
+            for (let i = 0; i < n; i++) {
+                let x = Math.random()-0.5, y = Math.random()-0.5, z = Math.random()-0.5;
+                const sum = Math.abs(x) + Math.abs(y) + Math.abs(z);
+                points.push({ x: (x/sum)*s, y: (y/sum)*s, z: (z/sum)*s });
+            }
+            return points;
+        },
+        scatter(n) {
+            const points = [];
+            for(let i=0; i<n; i++) {
+                const r = Math.cbrt(Math.random()) * SHAPE_RADIUS, theta = Math.random() * 2 * Math.PI, phi = Math.acos(Math.random() * 2 - 1);
+                points.push({ x: r*Math.sin(phi)*Math.cos(theta), y: r*Math.sin(phi)*Math.sin(theta), z: r*Math.cos(phi) });
+            }
+            return points;
+        },
+        wave(n) {
+            const points = [];
+            for(let i=0; i<n; i++) points.push({ x: (i/n - 0.5) * SHAPE_RADIUS * 4, y: Math.cos(i*0.1) * SHAPE_RADIUS * 0.3, z: Math.sin(i*0.1) * SHAPE_RADIUS * 0.3 });
+            return points;
+        }
+    };
+
+    // --- Core Functions ---
+
+    function generateNoise(n) {
+        noiseVectors = [];
+        for(let i=0; i<n; i++) {
+            noiseVectors.push({
+                x: Math.random() - 0.5,
+                y: Math.random() - 0.5,
+                z: Math.random() - 0.5
+            });
+        }
+    }
+
+    function initPoints(n) {
+        pointsElements.forEach(p => container.removeChild(p));
+        pointsElements = [];
+        pointCount = n;
+        
+        generateNoise(n);
+
+        const initialColor = shapeConfig[currentMode] ? shapeConfig[currentMode].color : '#fff';
+
+        for (let i = 0; i < n; i++) {
+            const point = document.createElement('div');
+            point.classList.add('point');
+            point.style.backgroundColor = initialColor; 
+            container.appendChild(point);
+            pointsElements.push(point);
+        }
+
+        // Set initial positions instantly
+        const coords = shapes[currentMode](pointCount);
+        pointsElements.forEach((el, i) => {
+            if(coords[i]) {
+                el.style.transform = `translateX(${coords[i].x}px) translateY(${coords[i].y}px) translateZ(${coords[i].z}px)`;
+            }
+        });
+    }
+
+    function morph() {
+        if (currentAnimation) currentAnimation.pause();
+
+        const nextMode = currentMode;
+        const coords = shapes[nextMode](pointCount);
+        const nextColor = shapeConfig[nextMode] ? shapeConfig[nextMode].color : '#fff';
+        
+        modeSelect.value = nextMode;
+        const duration = parseInt(speedSlider.value);
+
+        currentAnimation = anime({
+            targets: pointsElements,
+            translateX: (el, i) => coords[i] ? coords[i].x : 0,
+            translateY: (el, i) => coords[i] ? coords[i].y : 0,
+            translateZ: (el, i) => coords[i] ? coords[i].z : 0,
+            backgroundColor: nextColor,
+            duration: duration,
+            easing: 'easeInOutQuad',
+            delay: anime.stagger(duration / pointCount / 4)
+        });
+    }
+
+    // --- Interaction ---
+    let isDragging = false;
+    let rotation = { x: 0, y: 0 };
+    let lastMouse = { x: 0, y: 0 };
+
+    stage.addEventListener('mousedown', (e) => {
+        isDragging = true;
+        lastMouse = { x: e.clientX, y: e.clientY };
+        // Try to start audio context on click
+        setupAudioContext();
+    });
+
+    window.addEventListener('mousemove', (e) => {
+        if (!isDragging) return;
+        const dx = e.clientX - lastMouse.x;
+        const dy = e.clientY - lastMouse.y;
+        rotation.y += dx * 0.5;
+        rotation.x -= dy * 0.5;
+        lastMouse = { x: e.clientX, y: e.clientY };
+    });
+
+    window.addEventListener('mouseup', () => isDragging = false);
+
+    // --- Main Loop (Visualizer) ---
+    function render() {
+        if (!isDragging) {
+            rotation.y += 0.2; 
+            rotation.x += 0.05;
+        }
+
+        let scale = 1;
+        let beatRotation = 0;
+
+        // Visualizer Logic
+        
+        // 1. Get Audio Data (or zeros if silent)
+        if (isAudioSetup && !mainAudio.paused && analyser) {
+            analyser.getByteFrequencyData(dataArray);
+            
+            // Bass Detection for 3D Shape
+            // 0-80 bins is approx 0-1700Hz (with FFT 2048 @ 44.1kHz)
+            let bassSum = 0;
+            const bassBins = 80; 
+            for(let i=0; i<bassBins; i++) bassSum += dataArray[i];
+            const bassAvg = bassSum / bassBins;
+            
+            const reactivity = parseInt(reactSlider.value) / 100;
+            if(reactivity > 0) {
+                const factor = (bassAvg / 255) * reactivity;
+                scale = 1 + factor * 0.8; 
+                beatRotation = factor * 2; 
+            }
+        } else {
+            // Fill with zeros if paused/idle
+            dataArray.fill(0);
+        }
+
+        // 2. Draw Equalizer (Always draw, even if 0)
+        if (eqCanvas.width !== eqCanvas.offsetWidth || eqCanvas.height !== eqCanvas.offsetHeight) {
+            eqCanvas.width = eqCanvas.offsetWidth;
+            eqCanvas.height = eqCanvas.offsetHeight;
+        }
+
+        const WIDTH = eqCanvas.width;
+        const HEIGHT = eqCanvas.height;
+        const barCount = 100; // Number of bars to draw
+        const barWidth = (WIDTH / barCount) * 0.8;
+        const gap = (WIDTH / barCount) * 0.2;
+        
+        ctx.clearRect(0, 0, WIDTH, HEIGHT);
+
+        // Create Vertical Gradient (Blue -> Red at 50%)
+        // 0 is bottom (blue), 0.5 is middle (red), 1 is top (red)
+        const gradient = ctx.createLinearGradient(0, HEIGHT, 0, 0);
+        gradient.addColorStop(0, '#0000ff');   // Blue at bottom
+        gradient.addColorStop(0.5, '#ff0000'); // Red at middle
+        gradient.addColorStop(1, '#ff0000');   // Red at top
+        ctx.fillStyle = gradient;
+
+        // Draw bars
+        // Use available data array (even if zeros)
+        // If not setup, we assume dataArray is 1024 zeros.
+        // We iterate through "barCount" (100)
+        // Data has 1024 bins. Step = 10.
+        
+        const totalBins = dataArray.length;
+        const step = Math.floor(totalBins / barCount);
+
+        for (let i = 0; i < barCount; i++) {
+            let sum = 0;
+            let count = 0;
+            for(let j=0; j<step; j++) {
+                 // Start from index 1 to skip DC/super low freq if desired, 
+                 // but 0 is fine for simple viz.
+                 const idx = i * step + j; 
+                 if(idx < totalBins) {
+                    sum += dataArray[idx];
+                    count++;
+                 }
+            }
+            const value = count > 0 ? sum / count : 0;
+            const percent = value / 255;
+            let barHeight = percent * HEIGHT;
+            
+            // Ensure minimal visibility for the baseline
+            if (barHeight < 2) barHeight = 2;
+            
+            const x = i * (barWidth + gap) + gap/2;
+            const y = HEIGHT - barHeight;
+            
+            ctx.fillRect(x, y, barWidth, barHeight);
+        }
+
+        container.style.transform = `rotateX(${rotation.x}deg) rotateY(${rotation.y + beatRotation}deg) scale(${scale})`;
+        requestAnimationFrame(render);
+    }
+    render();
+
+    // --- UI Init ---
+    Object.keys(shapes).forEach(mode => {
+        const option = document.createElement('option');
+        option.value = mode;
+        option.textContent = mode.replace(/([A-Z])/g, ' $1').replace(/^./, str => str.toUpperCase());
+        modeSelect.appendChild(option);
+    });
+
+    speedSlider.oninput = () => speedVal.innerText = speedSlider.value + 'ms';
+    reactSlider.oninput = () => reactVal.innerText = reactSlider.value + '%';
+    
+    pointsSlider.oninput = () => {
+        if(currentAnimation) currentAnimation.pause();
+        initPoints(parseInt(pointsSlider.value));
+    };
+    
+    sizeSlider.oninput = () => {
+        sizeVal.innerText = sizeSlider.value + 'px';
+        container.style.setProperty('--point-size', sizeSlider.value + 'px');
+    };
+
+    modeSelect.onchange = (e) => {
+        currentMode = e.target.value;
+        morph();
+    };
+
+    // Load default placeholder track
+    const defaultTrack = "https://cdn.pixabay.com/download/audio/2022/05/27/audio_1808fbf07a.mp3?filename=gymnopedie-no-1-erik-satie-6887.mp3";
+    playlistData.push({ name: "Erik Satie - Gymnopédie No.1", url: defaultTrack });
+    renderPlaylist();
+    // Pre-set src but don't auto-play until interaction
+    mainAudio.src = defaultTrack; 
+
+    initPoints(pointCount);
+
+</script>
+</body>
+</html>
